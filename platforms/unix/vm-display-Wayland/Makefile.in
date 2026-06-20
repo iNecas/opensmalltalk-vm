@@ -1,0 +1,52 @@
+# Makefile.in for Wayland display plugin			-*- makefile -*-
+#
+# @configure_input@
+
+@make_cfg@
+@make_ext@
+
+TARGET		= vm-display-Wayland$a
+
+WAYLAND_SCANNER	= wayland-scanner
+
+XDG_SHELL_XML	= $(shell \
+	if [ -f /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml ]; then \
+		echo /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml; \
+	elif pkg-config --variable=pkgdatadir wayland-protocols >/dev/null 2>&1; then \
+		echo $$(pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml; \
+	else \
+		echo /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml; \
+	fi)
+
+WL_CFLAGS	= $(shell pkg-config --cflags wayland-client wayland-cursor xkbcommon 2>/dev/null)
+WL_LIBS		= $(shell pkg-config --libs wayland-client wayland-cursor xkbcommon 2>/dev/null)
+
+OBJS		= sqUnixWayland$o xdg-shell-protocol$o
+
+XINCLUDES	= $(X_INCLUDES) \
+		  -I$(topdir)/platforms/Cross/plugins/FilePlugin \
+		  -I.
+
+$(TARGET) : $(OBJS) Makefile
+	$(LINK) $(TARGET) $(OBJS) $(WL_LIBS)
+	$(RANLIB) $(TARGET)
+
+# Protocol code generation
+xdg-shell-protocol.c : $(XDG_SHELL_XML)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+xdg-shell-client-protocol.h : $(XDG_SHELL_XML)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+# Object rules
+sqUnixWayland$o : $(topdir)/platforms/unix/vm-display-Wayland/sqUnixWayland.c xdg-shell-client-protocol.h
+	$(COMPILE) sqUnixWayland$o $(topdir)/platforms/unix/vm-display-Wayland/sqUnixWayland.c $(WL_CFLAGS)
+
+xdg-shell-protocol$o : xdg-shell-protocol.c xdg-shell-client-protocol.h
+	$(COMPILE) xdg-shell-protocol$o xdg-shell-protocol.c
+
+clean :
+	rm -f $(OBJS) $(TARGET) xdg-shell-protocol.c xdg-shell-client-protocol.h
+	rm -rf .libs
+
+.force :
